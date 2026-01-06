@@ -1,0 +1,194 @@
+version: '3.8'
+
+services:
+  # PostgreSQL - Long-term Memory (Part-9)
+  postgres:
+    image: postgres:16-alpine
+    container_name: agentic-postgres
+    environment:
+      POSTGRES_DB: agentic_rag
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - agentic-network
+
+  # Redis - Short-term Memory & Caching (Part-9)
+  redis:
+    image: redis:7-alpine
+    container_name: agentic-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - agentic-network
+
+  # Gateway Service
+  gateway:
+    build:
+      context: .
+      dockerfile: services/gateway/Dockerfile
+    container_name: agentic-gateway
+    ports:
+      - "8000:8000"
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - ORCHESTRATION_URL=http://orchestration:8001
+    env_file:
+      - .env
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - agentic-network
+    restart: unless-stopped
+
+  # Orchestration Service (Part-7, Part-8)
+  orchestration:
+    build:
+      context: .
+      dockerfile: services/orchestration/Dockerfile
+    container_name: agentic-orchestration
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./services/orchestration:/app/services/orchestration
+    environment:
+      - MEMORY_SERVICE_URL=http://memory:8002
+      - RAG_SERVICE_URL=http://rag:8003
+      - MCP_SERVER_URL=http://mcp-server:8004
+    env_file:
+      - .env
+    depends_on:
+      - memory
+      - rag
+      - mcp-server
+    networks:
+      - agentic-network
+    restart: unless-stopped
+
+  # Memory Service (Part-9)
+  memory:
+    build:
+      context: .
+      dockerfile: services/memory/Dockerfile
+    container_name: agentic-memory
+    ports:
+      - "8002:8002"
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/agentic_rag
+      - REDIS_URL=redis://redis:6379
+      - VECTOR_STORE_URL=http://vector-store:8005
+    env_file:
+      - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      vector-store:
+        condition: service_started
+    networks:
+      - agentic-network
+    restart: unless-stopped
+
+  # RAG Service (Part-10)
+  rag:
+    build:
+      context: .
+      dockerfile: services/rag/Dockerfile
+    container_name: agentic-rag
+    ports:
+      - "8003:8003"
+    environment:
+      - VECTOR_STORE_URL=http://vector-store:8005
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/agentic_rag
+    env_file:
+      - .env
+    depends_on:
+      - vector-store
+      - postgres
+    networks:
+      - agentic-network
+    restart: unless-stopped
+
+  # MCP Server (Part-11)
+  mcp-server:
+    build:
+      context: .
+      dockerfile: services/mcp_server/Dockerfile
+    container_name: agentic-mcp
+    ports:
+      - "8004:8004"
+    environment:
+      - RAG_SERVICE_URL=http://rag:8003
+      - MEMORY_SERVICE_URL=http://memory:8002
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/agentic_rag
+    env_file:
+      - .env
+    networks:
+      - agentic-network
+    restart: unless-stopped
+
+  # Vector Store Service
+  vector-store:
+    build:
+      context: .
+      dockerfile: services/vector_store/Dockerfile
+    container_name: agentic-vector-store
+    ports:
+      - "8005:8005"
+    volumes:
+      - chroma_data:/app/chroma_data # 여기에는 데이터 경로만 들어가야 합니다!
+    environment:
+      - CHROMA_DATA_PATH=/app/chroma_data
+      - OPENAI_API_KEY=${OPENAI_API_KEY} # 🚀 키는 반드시 여기에 있어야 합니다!
+    env_file:
+      - .env
+    networks:
+      - agentic-network
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: agentic-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - ORCHESTRATION_SERVICE_URL=http://orchestration:8001/copilotkit
+    env_file:
+      - .env
+    depends_on:
+      - orchestration
+    networks:
+      - agentic-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    name: agentic_postgres_data
+  redis_data:
+    name: agentic_redis_data
+  chroma_data:
+    name: agentic_chroma_data
+
+networks:
+  agentic-network:
+    name: agentic_network
+    driver: bridge

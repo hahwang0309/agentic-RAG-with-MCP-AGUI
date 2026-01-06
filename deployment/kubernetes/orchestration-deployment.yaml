@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orchestration
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: orchestration
+  template:
+    metadata:
+      labels:
+        app: orchestration
+    spec:
+      containers:
+      - name: orchestration
+        image: agentic-orchestration:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8001
+        envFrom:
+        - configMapRef:
+            name: agentic-config
+        - secretRef:
+            name: agentic-secrets
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: orchestration-service
+spec:
+  selector:
+    app: orchestration
+  ports:
+  - port: 8001
+    targetPort: 8001

@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vector-store
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vector-store
+  template:
+    metadata:
+      labels:
+        app: vector-store
+    spec:
+      containers:
+      - name: vector-store
+        image: agentic-vector-store:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8005
+        env:
+        - name: CHROMA_DATA_PATH
+          value: /app/chroma_data
+        volumeMounts:
+        - name: chroma-storage
+          mountPath: /app/chroma_data
+      volumes:
+      - name: chroma-storage
+        emptyDir: {}
+        # In production, use PersistentVolumeClaim
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vector-store-service
+spec:
+  selector:
+    app: vector-store
+  ports:
+  - port: 8005
+    targetPort: 8005

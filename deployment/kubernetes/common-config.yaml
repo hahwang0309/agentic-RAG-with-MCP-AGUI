@@ -1,0 +1,28 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: agentic-secrets
+type: Opaque
+data:
+  # Echo -n "your_key" | base64
+  # Placeholder: "sk-..."
+  OPENAI_API_KEY: c2stLi4u # Replace with base64 encoded key
+  POSTGRES_PASSWORD: cG9zdGdyZXM= # "postgres"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: agentic-config
+data:
+  POSTGRES_USER: "postgres"
+  POSTGRES_DB: "agentic_rag"
+  LOG_LEVEL: "INFO"
+  # Service URLs (Kubernetes Service Discovery)
+  REDIS_URL: "redis://redis-service:6379"
+  DATABASE_URL: "postgresql://postgres:postgres@postgres-service:5432/agentic_rag"
+  GATEWAY_URL: "http://gateway-service:8000"
+  ORCHESTRATION_URL: "http://orchestration-service:8001"
+  MEMORY_SERVICE_URL: "http://memory-service:8002"
+  RAG_SERVICE_URL: "http://rag-service:8003"
+  MCP_SERVER_URL: "http://mcp-service:8004"
+  VECTOR_STORE_URL: "http://vector-store-service:8005"

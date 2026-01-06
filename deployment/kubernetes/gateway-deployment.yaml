@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gateway
+  template:
+    metadata:
+      labels:
+        app: gateway
+    spec:
+      containers:
+      - name: gateway
+        image: agentic-gateway:latest # Ensure this image is built/available
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8000
+        envFrom:
+        - configMapRef:
+            name: agentic-config
+        - secretRef:
+            name: agentic-secrets
+        # Explicit overrides if needed, mainly relying on ConfigMap
+        resources:
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway-service
+spec:
+  type: LoadBalancer # Expose externally
+  selector:
+    app: gateway
+  ports:
+  - port: 8000
+    targetPort: 8000
+    nodePort: 30080 # Optional fixed port for local dev
